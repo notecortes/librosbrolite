@@ -2711,16 +2711,20 @@ switch ($uriPath) {
 
             $condicion = trim((string) ($_POST['condicion'] ?? ''));
             $ubicacion = trim((string) ($_POST['ubicacion'] ?? ''));
-            $abonarToken = !empty($_POST['abonar_token']);
+            $abonarToken = isset($_POST['abonar_token_presente'])
+                ? !empty($_POST['abonar_token'])
+                : (!isset($_POST['abonar_token']) || !empty($_POST['abonar_token']));
+            $lectorManual = trim((string) ($_POST['lector_manual'] ?? ''));
             $usuarioId = $usuario ? (int) $usuario['id'] : 0;
 
             try {
-                $res = ejemplar_recuperar($pdo, $ejemplarId, $condicion, $ubicacion, $usuarioId, $abonarToken);
-                $msg = 'Copia #' . $ejemplarId . ' recuperada y marcada como disponible (se conserva su número y etiqueta).';
+                $res = ejemplar_recuperar($pdo, $ejemplarId, $condicion, $ubicacion, $usuarioId, $abonarToken, $lectorManual);
+                $msg = 'Copia #' . $ejemplarId . ' recuperada y marcada como disponible.';
                 if (!empty($res['tokens_abonados'])) {
-                    $msg .= ' Se abonaron +' . (int) $res['tokens_abonados'] . ' token(s) al último lector.';
+                    $dest = $res['usuario_abono_nombre'] ?: ($res['usuario_abono_email'] ?: 'el lector');
+                    $msg .= ' Se ha retornado +' . (int) $res['tokens_abonados'] . ' token(s) a ' . $dest . '.';
                 } elseif ($abonarToken) {
-                    $msg .= ' No se encontró un lector previo de entrega para abonar token.';
+                    $msg .= ' No constaba un lector de préstamo previo para retornar token.';
                 }
                 flash($msg, 'exito');
             } catch (Throwable $e) {

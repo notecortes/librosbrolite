@@ -427,6 +427,11 @@ $condicionesFormat = [
                           <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill">Reservado</span>
                         <?php elseif ($ej['estado'] === 'retirado'): ?>
                           <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill">En préstamo</span>
+                          <?php if ($esPersonal && !empty($ej['prestamo_usuario_nombre'])): ?>
+                            <div class="small text-muted mt-1" style="font-size: 0.75rem;" title="<?= e($ej['prestamo_usuario_email'] ?? '') ?>">
+                              <i class="bi bi-person me-1"></i><?= e($ej['prestamo_usuario_nombre']) ?>
+                            </div>
+                          <?php endif; ?>
                         <?php else: ?>
                           <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill">Baja</span>
                         <?php endif; ?>
@@ -664,12 +669,29 @@ $condicionesFormat = [
                                         <label class="form-label small fw-bold">Ubicación física:</label>
                                         <input type="text" name="ubicacion" class="form-control font-monospace" value="<?= e($ej['ubicacion'] ?? 'MOSTRADOR') ?>" required>
                                       </div>
-                                      <div class="form-check p-2 px-4 rounded-3 bg-light border">
-                                        <input class="form-check-input" type="checkbox" name="abonar_token" value="1" id="abonarTokenEj-<?= (int) $ej['id'] ?>">
-                                        <label class="form-check-label small" for="abonarTokenEj-<?= (int) $ej['id'] ?>">
-                                          Abonar <strong>+<?= (int) ($config['bono_deposito'] ?? 1) ?> token</strong> al último lector que retiró esta copia
-                                        </label>
-                                      </div>
+                                      <input type="hidden" name="abonar_token_presente" value="1">
+                                      <?php
+                                        $tokDevEj = ((int) ($ej['prestamo_tokens'] ?? 0)) > 0 ? (int) $ej['prestamo_tokens'] : (int) ($config['bono_deposito'] ?? 1);
+                                      ?>
+                                      <?php if (!empty($ej['prestamo_usuario_id'])): ?>
+                                        <div class="form-check p-2 px-4 rounded-3 bg-success-subtle border border-success-subtle">
+                                          <input class="form-check-input" type="checkbox" name="abonar_token" value="1" id="abonarTokenEj-<?= (int) $ej['id'] ?>" checked>
+                                          <label class="form-check-label small" for="abonarTokenEj-<?= (int) $ej['id'] ?>">
+                                            Retornar <strong>+<?= $tokDevEj ?> 🪙 token<?= $tokDevEj !== 1 ? 's' : '' ?></strong> a <strong><?= e($ej['prestamo_usuario_nombre'] ?? '') ?></strong>
+                                            <span class="text-muted">(<?= e($ej['prestamo_usuario_email'] ?? '') ?>)</span>
+                                          </label>
+                                        </div>
+                                      <?php else: ?>
+                                        <div class="p-3 rounded-3 bg-light border">
+                                          <div class="form-check mb-2">
+                                            <input class="form-check-input" type="checkbox" name="abonar_token" value="1" id="abonarTokenEj-<?= (int) $ej['id'] ?>" checked>
+                                            <label class="form-check-label small fw-semibold" for="abonarTokenEj-<?= (int) $ej['id'] ?>">
+                                              Retornar <strong>+<?= $tokDevEj ?> 🪙 token</strong> al lector (indica email o ID si no consta préstamo previo):
+                                            </label>
+                                          </div>
+                                          <input type="text" name="lector_manual" class="form-control form-control-sm font-monospace" placeholder="Email o ID del lector (opcional)...">
+                                        </div>
+                                      <?php endif; ?>
                                     </div>
                                     <div class="modal-footer border-0 pt-0">
                                       <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancelar</button>

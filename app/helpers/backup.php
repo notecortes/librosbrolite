@@ -261,3 +261,46 @@ function backup_aplicar_retencion(PDO $pdo, int $retencion = 10): int {
 
     return $eliminadas;
 }
+
+/**
+ * Pseudo-cron ligero para hosting compartido sin tarea Cron del sistema:
+ * Verifica en memoria ($config ya cargado) si ha vencido el plazo de dias_backup_auto
+ * y, de ser así, genera un backup 'auto', actualiza ultimo_backup_auto y aplica retención.
+ */
+function backup_auto_verificar_y_ejecutar(PDO $pdo, array &$config): bool {
+    $dias = (int) ($config['dias_backup_auto'] ?? 7);
+    if ($dias <= 0) {
+        return false;
+    }
+
+    $ultimo = $config['ultimo_backup_auto'] ?? null;
+    if (!empty($ultimo)) {
+        $ultimoTs = strtotime((string) $ultimo);
+        if ($ultimoTs !== false && (time() - $ultimoTs) < ($dias * 86400)) {
+            return false;
+        }
+    }
+
+    try {
+        $ahora = date('Y-m-d H:i:s');
+        // Actualizar marca temporal primero para evitar ejecuciones simultáneas
+        $stmtUpd = $pdo->prepare("
+            INSERT INTO configuracion (clave, valor)
+            VALUES ('ultimo_backup_auto', ?)
+            ON DUPLICATE KEY UPDATE valor = VALUES(valor)
+        ");
+        $stmtUpd->execute([$ahora]);
+        $config['ultimo_backup_auto'] = $ahora;
+
+        backup_crear($pdo, 'auto', null);
+
+        $retencion = (int) ($config['retencion_backups'] ?? 10);
+        if ($retencion > 0) {
+            backup_aplicar_retencion($pdo, $retencion);
+        }
+        return true;
+    } catch (Throwable $e) {
+        error_log('Error en pseudo-cron backup_auto_verificar_y_ejecutar: ' . $e->getMessage());
+        return false;
+    }
+}

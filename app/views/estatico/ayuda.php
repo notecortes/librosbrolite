@@ -390,7 +390,7 @@ $vAyuda = (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/img/ayuda/g
                 </p>
                 <ul class="small text-muted ps-3 mb-3">
                   <li>Permite revisar o actualizar la <strong>condición física</strong> y la <strong>ubicación</strong> al momento.</li>
-                  <li>Incluye la opción (desmarcada por defecto) de <strong>abonar el bono de depósito</strong> al último lector que la retiró.</li>
+                  <li><strong>Retorna automáticamente el token</strong> (casilla marcada por defecto) al lector que tenía prestada esa copia, mostrando su nombre en pantalla.</li>
                   <li>Queda registrada en la trazabilidad como <strong>↩️ Recuperada</strong> y <strong>no resta en las estadísticas</strong>: el contador de libros intercambiados mantiene y suma cada entrega realizada.</li>
                 </ul>
                 <div class="d-flex justify-content-between align-items-center pt-2">

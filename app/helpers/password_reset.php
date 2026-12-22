@@ -45,8 +45,10 @@ function email_enviar(string $destinatario, string $asunto, string $cuerpo): boo
     ];
     $GLOBALS['_ultimo_email_enviado'] = $info;
 
-    $archivoTmp = sys_get_temp_dir() . '/bs_ultimo_email.json';
-    @file_put_contents($archivoTmp, json_encode($info, JSON_UNESCAPED_UNICODE));
+    if (defined('APP_ENV') && APP_ENV === 'development') {
+        $archivoTmp = sys_get_temp_dir() . '/bs_ultimo_email.json';
+        @file_put_contents($archivoTmp, json_encode($info, JSON_UNESCAPED_UNICODE));
+    }
 
     // Si sendmail no está instalado (entornos de desarrollo Docker o test), no disparar comando de shell inexistente
     $sendmail = ini_get('sendmail_path');

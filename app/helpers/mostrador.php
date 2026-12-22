@@ -1217,8 +1217,8 @@ function ejemplar_dar_de_baja(PDO $pdo, int $ejemplarId, string $motivo, int $op
  * Recupera un ejemplar físico en préstamo ('retirado') y lo devuelve a 'disponible'
  * conservando su mismo ID y pegatina/número de copia.
  *
- * Opcionalmente, si $abonarToken es true y existe un último lector que lo retiró,
- * abona el bono_deposito configurado en el ledger y le envía una notificación.
+ * Por defecto ($abonarToken = true) retorna automáticamente el token al lector al que
+ * se le prestó la copia (o al lector indicado manualmente si no había transacción previa).
  */
 function ejemplar_recuperar(
     PDO $pdo,
@@ -1226,7 +1226,8 @@ function ejemplar_recuperar(
     string $condicion = '',
     string $ubicacion = '',
     int $operadorId = 0,
-    bool $abonarToken = false
+    bool $abonarToken = true,
+    string $lectorManual = ''
 ): array {
     $iniciaTx = false;
     if (!$pdo->inTransaction()) {
@@ -1262,11 +1263,17 @@ function ejemplar_recuperar(
 
         $tokensAbonados = 0;
         $ultimoLectorId = null;
+        $ultimoLectorNombre = null;
+        $ultimoLectorEmail = null;
 
         if ($abonarToken) {
+            $txAsociadaId = null;
+            $tokensPrestamo = 0;
+
             $stmtUlt = $pdo->prepare("
-                SELECT t.usuario_id
+                SELECT t.id AS tx_id, t.usuario_id, t.tokens, u.nombre, u.email
                 FROM transacciones t
+                JOIN usuarios u ON u.id = t.usuario_id
                 WHERE t.ejemplar_id = ?
                   AND t.estado = 'entregada'
                   AND t.tipo IN ('entrega_directa', 'reserva')
@@ -1274,22 +1281,51 @@ function ejemplar_recuperar(
                 LIMIT 1
             ");
             $stmtUlt->execute([$ejemplarId]);
-            $ultCol = $stmtUlt->fetchColumn();
+            $ultFila = $stmtUlt->fetch(PDO::FETCH_ASSOC);
 
-            if ($ultCol !== false && (int) $ultCol > 0) {
-                $ultimoLectorId = (int) $ultCol;
+            $lectorManualLimpio = trim($lectorManual);
+            if ($lectorManualLimpio !== '') {
+                if (ctype_digit($lectorManualLimpio)) {
+                    $stmtMan = $pdo->prepare('SELECT id, nombre, email FROM usuarios WHERE id = ? AND activo = 1 LIMIT 1');
+                    $stmtMan->execute([(int) $lectorManualLimpio]);
+                } else {
+                    $stmtMan = $pdo->prepare('SELECT id, nombre, email FROM usuarios WHERE email = ? AND activo = 1 LIMIT 1');
+                    $stmtMan->execute([mb_strtolower($lectorManualLimpio)]);
+                }
+                $manFila = $stmtMan->fetch(PDO::FETCH_ASSOC);
+                if (!$manFila) {
+                    throw new Exception("No se encontró ningún lector activo con «{$lectorManualLimpio}».");
+                }
+                $ultimoLectorId = (int) $manFila['id'];
+                $ultimoLectorNombre = (string) $manFila['nombre'];
+                $ultimoLectorEmail = (string) $manFila['email'];
+                if ($ultFila && (int) $ultFila['usuario_id'] === $ultimoLectorId) {
+                    $txAsociadaId = (int) $ultFila['tx_id'];
+                    $tokensPrestamo = abs((int) ($ultFila['tokens'] ?? 0));
+                }
+            } elseif ($ultFila && (int) $ultFila['usuario_id'] > 0) {
+                $ultimoLectorId = (int) $ultFila['usuario_id'];
+                $ultimoLectorNombre = (string) $ultFila['nombre'];
+                $ultimoLectorEmail = (string) $ultFila['email'];
+                $txAsociadaId = (int) $ultFila['tx_id'];
+                $tokensPrestamo = abs((int) ($ultFila['tokens'] ?? 0));
+            }
+
+            if ($ultimoLectorId !== null && $ultimoLectorId > 0) {
                 $stmtBono = $pdo->query("SELECT valor FROM configuracion WHERE clave = 'bono_deposito' LIMIT 1");
-                $bono = (int) ($stmtBono->fetchColumn() ?: 1);
-                if ($bono > 0) {
-                    $concepto = "Devolución de copia #{$ejemplarId} («{$ej['titulo']}»)";
-                    ledger_registrar_movimiento($pdo, $ultimoLectorId, $bono, 'deposito', null, $concepto);
-                    $tokensAbonados = $bono;
+                $bonoConfig = (int) ($stmtBono->fetchColumn() ?: 1);
+                $cantidadDevolver = $tokensPrestamo > 0 ? $tokensPrestamo : ($bonoConfig > 0 ? $bonoConfig : 1);
+
+                if ($cantidadDevolver > 0) {
+                    $concepto = "Devolución de préstamo: «{$ej['titulo']}» (Copia #{$ejemplarId})";
+                    ledger_registrar_movimiento($pdo, $ultimoLectorId, $cantidadDevolver, 'deposito', $txAsociadaId, $concepto);
+                    $tokensAbonados = $cantidadDevolver;
 
                     if (function_exists('notificacion_crear')) {
                         notificacion_crear(
                             $pdo,
                             $ultimoLectorId,
-                            "Se ha registrado la devolución de «{$ej['titulo']}» (Copia #{$ejemplarId}). Se han abonado +{$bono} 🪙 a tu saldo.",
+                            "Has devuelto «{$ej['titulo']}» (Copia #{$ejemplarId}). Se te ha retornado +{$cantidadDevolver} 🪙 a tu saldo.",
                             '/mi-historial'
                         );
                     }
@@ -1303,15 +1339,16 @@ function ejemplar_recuperar(
             'ejemplares',
             $ejemplarId,
             [
-                'ejemplar_id'        => $ejemplarId,
-                'libro_id'           => (int) $ej['libro_id'],
-                'estado_anterior'    => 'retirado',
-                'condicion_anterior' => (string) $ej['condicion'],
-                'condicion_nueva'    => $condicionLimpia,
-                'ubicacion_anterior' => (string) $ej['ubicacion'],
-                'ubicacion_nueva'    => $ubicacionLimpia,
-                'tokens_abonados'    => $tokensAbonados,
-                'usuario_abono_id'   => $ultimoLectorId,
+                'ejemplar_id'          => $ejemplarId,
+                'libro_id'             => (int) $ej['libro_id'],
+                'estado_anterior'      => 'retirado',
+                'condicion_anterior'   => (string) $ej['condicion'],
+                'condicion_nueva'      => $condicionLimpia,
+                'ubicacion_anterior'   => (string) $ej['ubicacion'],
+                'ubicacion_nueva'      => $ubicacionLimpia,
+                'tokens_abonados'      => $tokensAbonados,
+                'usuario_abono_id'     => $ultimoLectorId,
+                'usuario_abono_nombre' => $ultimoLectorNombre,
             ]
         );
 
@@ -1320,13 +1357,15 @@ function ejemplar_recuperar(
         }
 
         return [
-            'ok'              => true,
-            'ejemplar_id'     => $ejemplarId,
-            'libro_id'        => (int) $ej['libro_id'],
-            'condicion'       => $condicionLimpia,
-            'ubicacion'       => $ubicacionLimpia,
-            'tokens_abonados' => $tokensAbonados,
-            'usuario_abono_id'=> $ultimoLectorId,
+            'ok'                   => true,
+            'ejemplar_id'          => $ejemplarId,
+            'libro_id'             => (int) $ej['libro_id'],
+            'condicion'            => $condicionLimpia,
+            'ubicacion'            => $ubicacionLimpia,
+            'tokens_abonados'      => $tokensAbonados,
+            'usuario_abono_id'     => $ultimoLectorId,
+            'usuario_abono_nombre' => $ultimoLectorNombre,
+            'usuario_abono_email'  => $ultimoLectorEmail,
         ];
     } catch (Throwable $e) {
         if ($iniciaTx && $pdo->inTransaction()) {
@@ -1395,6 +1434,12 @@ function ejemplar_obtener_trazabilidad(PDO $pdo, int $ejemplarId): ?array {
     $transacciones = $stmtTx->fetchAll();
 
     foreach ($transacciones as $tx) {
+        if ($tx['estado'] === 'entregada' && in_array($tx['tipo'], ['reserva', 'entrega_directa'], true)) {
+            $ejemplar['prestamo_usuario_id'] = (int) $tx['usuario_id'];
+            $ejemplar['prestamo_usuario_nombre'] = $tx['usuario_nombre'];
+            $ejemplar['prestamo_usuario_email'] = $tx['usuario_email'];
+            $ejemplar['prestamo_tokens'] = abs((int) ($tx['tokens'] ?? 0)) ?: 1;
+        }
         if ($tx['tipo'] === 'reserva') {
             $eventos[] = [
                 'tipo' => 'reserva',
@@ -1460,7 +1505,8 @@ function ejemplar_obtener_trazabilidad(PDO $pdo, int $ejemplarId): ?array {
                 'motivo' => $det['motivo'] ?? '',
             ];
         } elseif ($aud['accion'] === 'ejemplar_recuperado') {
-            $abonoTxt = !empty($det['tokens_abonados']) ? ' · +' . (int) $det['tokens_abonados'] . ' token(s) abonados' : ' · Sin abono de tokens';
+            $destTxt = !empty($det['usuario_abono_nombre']) ? ' a ' . $det['usuario_abono_nombre'] : '';
+            $abonoTxt = !empty($det['tokens_abonados']) ? ' · +' . (int) $det['tokens_abonados'] . ' token(s) retornados' . $destTxt : ' · Sin retorno de tokens';
             $eventos[] = [
                 'tipo' => 'recuperacion',
                 'fecha' => $aud['fecha'],

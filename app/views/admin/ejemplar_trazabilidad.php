@@ -210,12 +210,29 @@ $badgeEstadoClass = [
             <label class="form-label small fw-bold">Ubicación en biblioteca:</label>
             <input type="text" name="ubicacion" class="form-control font-monospace" value="<?= e((string) ($ejemplar['ubicacion'] ?: 'MOSTRADOR')) ?>" required>
           </div>
-          <div class="form-check p-2 px-4 rounded-3 bg-light border">
-            <input class="form-check-input" type="checkbox" name="abonar_token" value="1" id="abonarTokenCopia">
-            <label class="form-check-label small" for="abonarTokenCopia">
-              Abonar <strong>+<?= (int) ($config['bono_deposito'] ?? 1) ?> token</strong> al último lector que retiró esta copia
-            </label>
-          </div>
+          <input type="hidden" name="abonar_token_presente" value="1">
+          <?php
+            $tokDevCopia = ((int) ($ejemplar['prestamo_tokens'] ?? 0)) > 0 ? (int) $ejemplar['prestamo_tokens'] : (int) ($config['bono_deposito'] ?? 1);
+          ?>
+          <?php if (!empty($ejemplar['prestamo_usuario_id'])): ?>
+            <div class="form-check p-2 px-4 rounded-3 bg-success-subtle border border-success-subtle">
+              <input class="form-check-input" type="checkbox" name="abonar_token" value="1" id="abonarTokenCopia" checked>
+              <label class="form-check-label small" for="abonarTokenCopia">
+                Retornar <strong>+<?= $tokDevCopia ?> 🪙 token<?= $tokDevCopia !== 1 ? 's' : '' ?></strong> a <strong><?= e((string) ($ejemplar['prestamo_usuario_nombre'] ?? '')) ?></strong>
+                <span class="text-muted">(<?= e((string) ($ejemplar['prestamo_usuario_email'] ?? '')) ?>)</span>
+              </label>
+            </div>
+          <?php else: ?>
+            <div class="p-3 rounded-3 bg-light border">
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" name="abonar_token" value="1" id="abonarTokenCopia" checked>
+                <label class="form-check-label small fw-semibold" for="abonarTokenCopia">
+                  Retornar <strong>+<?= $tokDevCopia ?> 🪙 token</strong> al lector (indica email o ID si no consta préstamo previo):
+                </label>
+              </div>
+              <input type="text" name="lector_manual" class="form-control form-control-sm font-monospace" placeholder="Email o ID del lector (opcional)...">
+            </div>
+          <?php endif; ?>
         </div>
         <div class="modal-footer border-0 pt-0">
           <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancelar</button>

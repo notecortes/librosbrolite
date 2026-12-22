@@ -26,6 +26,11 @@ if (session_status() === PHP_SESSION_NONE) {
     ini_set('session.cookie_httponly', '1');
     ini_set('session.cookie_samesite', 'Lax');
     ini_set('session.use_only_cookies', '1');
+    $esHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
+    if ($esHttps) {
+        ini_set('session.cookie_secure', '1');
+    }
     session_start();
 }
 
@@ -88,8 +93,8 @@ $csrf_token = csrf_token();
 try {
     $pdo = db();
 
-    // Asegurar restauración de usuarios persistentes si existen
-    if (function_exists('usuarios_restaurar_personalizados')) {
+    // Asegurar restauración de usuarios persistentes solo en desarrollo/tests (evita I/O y SQL extra en producción)
+    if ((!defined('APP_ENV') || APP_ENV !== 'production') && function_exists('usuarios_restaurar_personalizados')) {
         usuarios_restaurar_personalizados($pdo);
     }
 
@@ -150,6 +155,16 @@ try {
                 if (!isset($_SESSION['permisos']) || ($_SESSION['permisos_version'] ?? 0) !== $verActual) {
                     permisos_cargar_usuario($pdo, (int) $usuario['id']);
                 }
+            }
+
+            // Pseudo-cron ligero en producción: backup periódico automático sin depender del Cron del hosting
+            if (
+                defined('APP_ENV') && APP_ENV === 'production'
+                && in_array((int) ($usuario['rol_id'] ?? 3), [1, 2], true)
+                && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+                && function_exists('backup_auto_verificar_y_ejecutar')
+            ) {
+                backup_auto_verificar_y_ejecutar($pdo, $config);
             }
         } else {
             // Usuario inexistente o inactivo: limpiar sesión

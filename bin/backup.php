@@ -51,8 +51,12 @@ try {
     $res = backup_crear($pdo, 'auto', null);
     echo "[BookSwap Backup] Copia creada exitosamente: {$res['archivo']} ({$res['tamano']} bytes).\n";
 
-    // Actualizar fecha del último backup automático
-    $stmtUpd = $pdo->prepare("UPDATE configuracion SET valor = NOW() WHERE clave = 'ultimo_backup_auto'");
+    // Actualizar fecha del último backup automático (garantizando existencia de la fila)
+    $stmtUpd = $pdo->prepare("
+        INSERT INTO configuracion (clave, valor)
+        VALUES ('ultimo_backup_auto', NOW())
+        ON DUPLICATE KEY UPDATE valor = VALUES(valor)
+    ");
     $stmtUpd->execute();
 
     // Aplicar retención

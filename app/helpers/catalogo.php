@@ -193,12 +193,27 @@ function catalogo_listar_ejemplares(PDO $pdo, ?int $libroId = null): array {
                tx.fecha_limite AS reserva_fecha_limite,
                ru.id AS lector_id,
                ru.nombre AS lector_nombre,
-               ru.email AS lector_email
+               ru.email AS lector_email,
+               ptx.id AS prestamo_tx_id,
+               ABS(COALESCE(ptx.tokens, 0)) AS prestamo_tokens,
+               pu.id AS prestamo_usuario_id,
+               pu.nombre AS prestamo_usuario_nombre,
+               pu.email AS prestamo_usuario_email
         FROM ejemplares e
         JOIN libros l ON l.id = e.libro_id
         LEFT JOIN usuarios u ON u.id = e.depositante_id
         LEFT JOIN transacciones tx ON tx.ejemplar_id = e.id AND tx.tipo = 'reserva' AND tx.estado = 'activa'
         LEFT JOIN usuarios ru ON ru.id = tx.usuario_id
+        LEFT JOIN transacciones ptx ON e.estado = 'retirado' AND ptx.id = (
+            SELECT t2.id
+            FROM transacciones t2
+            WHERE t2.ejemplar_id = e.id
+              AND t2.estado = 'entregada'
+              AND t2.tipo IN ('entrega_directa', 'reserva')
+            ORDER BY COALESCE(t2.fecha_entrega, t2.created_at) DESC, t2.id DESC
+            LIMIT 1
+        )
+        LEFT JOIN usuarios pu ON pu.id = ptx.usuario_id
     ";
 
     $params = [];

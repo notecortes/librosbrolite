@@ -3567,6 +3567,60 @@ it('T-CAT-IDIOMA-VAL: Soporte de Valencià (val) en formularios, API y ficha de 
     assert_contains($rFicha['body'], 'Valencià (val)', 'Ficha del libro muestra Valencià (val)');
 });
 
+it('T-EJEMPLAR-RECUPERAR: Recuperar copia en préstamo conserva ID, retorna token al lector por defecto y mantiene estadísticas', function () {
+    require_once ROOT . '/app/helpers/ledger.php';
+    require_once ROOT . '/app/helpers/mostrador.php';
+
+    $pdo = db();
+    $adminId = (int) db_val("SELECT id FROM usuarios WHERE email = 'admin@bookswap.local'");
+    $lectorId = (int) db_val("SELECT id FROM usuarios WHERE email = 'usuario@bookswap.local'");
+
+    // Asegurar saldo suficiente para prestar una copia nueva
+    $saldoInicial = ledger_obtener_saldo($pdo, $lectorId);
+    if ($saldoInicial < 1) {
+        ledger_registrar_movimiento($pdo, $lectorId, 2, 'ajuste', null, 'Saldo test recuperar');
+        $saldoInicial = ledger_obtener_saldo($pdo, $lectorId);
+    }
+
+    // Crear copia física de prueba
+    db_exec("INSERT INTO ejemplares (libro_id, estado, condicion, ubicacion, fecha_ingreso) VALUES (1, 'disponible', 'bueno', 'EST-REC-01', NOW())");
+    $ejId = (int) $pdo->lastInsertId();
+
+    $intercambiosAntes = (int) db_val("SELECT COUNT(*) FROM transacciones WHERE estado = 'entregada'");
+
+    // Prestar (entrega directa con tokens)
+    $resEntrega = mostrador_entrega_directa($pdo, $lectorId, $ejId, $adminId, 'tokens');
+    assert_true(!empty($resEntrega['ok']), 'Entrega directa completada');
+    assert_equals('retirado', db_val('SELECT estado FROM ejemplares WHERE id = ?', [$ejId]), 'Copia queda en estado retirado');
+    $saldoTrasPrestamo = ledger_obtener_saldo($pdo, $lectorId);
+    assert_true($saldoTrasPrestamo < $saldoInicial, 'Se descontó el token al prestar');
+    $intercambiosTrasPrestamo = (int) db_val("SELECT COUNT(*) FROM transacciones WHERE estado = 'entregada'");
+    assert_equals($intercambiosAntes + 1, $intercambiosTrasPrestamo, 'Estadística de intercambios subió en +1');
+
+    // Verificar que la ficha del libro muestra botón Recuperar con checkbox marcado por defecto y nombre del lector
+    $sAdmin = login_como('admin');
+    $rFicha = http_get('/libro/1', $sAdmin);
+    assert_contains($rFicha['body'], '/ejemplar/' . $ejId . '/recuperar', 'Ficha contiene acción recuperar para la copia');
+    assert_contains($rFicha['body'], 'id="abonarTokenEj-' . $ejId . '" checked', 'Casilla de retorno de token marcada por defecto');
+
+    // Ejecutar POST /ejemplar/{id}/recuperar (flujo por defecto del formulario)
+    $rRec = http_post('/ejemplar/' . $ejId . '/recuperar', [
+        'condicion' => 'como_nuevo',
+        'ubicacion' => 'EST-REC-02',
+        'abonar_token_presente' => '1',
+        'abonar_token' => '1',
+        'retorno' => '/libro/1',
+    ], $sAdmin);
+    assert_true(in_array($rRec['code'], [200, 302], true), 'POST recuperar responde OK');
+
+    // Comprobar: misma copia vuelve a disponible, saldo retornado al lector e intercambios intactos
+    assert_equals('disponible', db_val('SELECT estado FROM ejemplares WHERE id = ?', [$ejId]), 'Misma copia vuelve a disponible');
+    assert_equals('como_nuevo', db_val('SELECT condicion FROM ejemplares WHERE id = ?', [$ejId]), 'Condición actualizada');
+    assert_equals('EST-REC-02', db_val('SELECT ubicacion FROM ejemplares WHERE id = ?', [$ejId]), 'Ubicación actualizada');
+    assert_equals($saldoInicial, ledger_obtener_saldo($pdo, $lectorId), 'El token fue retornado automáticamente al lector');
+    assert_equals($intercambiosTrasPrestamo, (int) db_val("SELECT COUNT(*) FROM transacciones WHERE estado = 'entregada'"), 'El contador de libros intercambiados se mantiene alto tras devolver');
+});
+
 /* ─── 6. RESUMEN ─── */
 line("\n════════ RESUMEN ════════", 'cyan');
 line("  PASS: {$R['pass']}   FAIL: {$R['fail']}   SKIP: {$R['skip']}", $R['fail'] ? 'red' : 'green');

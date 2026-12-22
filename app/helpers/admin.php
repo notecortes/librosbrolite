@@ -523,8 +523,12 @@ function admin_movimientos_listar(PDO $pdo, array $filtros = [], int $pagina = 1
     $params = [];
 
     if (!empty($filtros['tipo'])) {
-        $where[] = 'm.tipo = ?';
-        $params[] = $filtros['tipo'];
+        if ($filtros['tipo'] === 'devolucion') {
+            $where[] = "m.tipo = 'deposito' AND m.concepto LIKE 'Devolución de%'";
+        } else {
+            $where[] = 'm.tipo = ?';
+            $params[] = $filtros['tipo'];
+        }
     }
 
     if (!empty($filtros['usuario_id'])) {

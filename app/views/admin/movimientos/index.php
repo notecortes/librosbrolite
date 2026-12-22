@@ -40,8 +40,11 @@ declare(strict_types=1);
     <div class="col-6 col-md-2">
       <select name="tipo" class="form-select">
         <option value="">Todos los tipos</option>
+        <option value="devolucion" <?= ($filtros['tipo'] ?? '') === 'devolucion' ? 'selected' : '' ?>>Devoluciones</option>
         <option value="deposito" <?= ($filtros['tipo'] ?? '') === 'deposito' ? 'selected' : '' ?>>Depósitos</option>
         <option value="retiro" <?= ($filtros['tipo'] ?? '') === 'retiro' ? 'selected' : '' ?>>Retiros</option>
+        <option value="bloqueo_reserva" <?= ($filtros['tipo'] ?? '') === 'bloqueo_reserva' ? 'selected' : '' ?>>Reservas (bloqueo)</option>
+        <option value="liberacion_reserva" <?= ($filtros['tipo'] ?? '') === 'liberacion_reserva' ? 'selected' : '' ?>>Reservas (liberación)</option>
         <option value="bono" <?= ($filtros['tipo'] ?? '') === 'bono' ? 'selected' : '' ?>>Bonos</option>
         <option value="ajuste" <?= ($filtros['tipo'] ?? '') === 'ajuste' ? 'selected' : '' ?>>Ajustes</option>
       </select>
@@ -97,7 +100,11 @@ declare(strict_types=1);
                 <div class="small text-muted"><?= htmlspecialchars($m['usuario_email'] ?? '') ?></div>
               </td>
               <td>
-                <?php if ($m['tipo'] === 'deposito'): ?>
+                <?php if ($m['tipo'] === 'deposito' && str_starts_with((string) ($m['concepto'] ?? ''), 'Devolución de')): ?>
+                  <span class="badge bg-teal bg-success text-white border border-success">
+                    <i class="bi bi-arrow-return-left me-1"></i>Devolución
+                  </span>
+                <?php elseif ($m['tipo'] === 'deposito'): ?>
                   <span class="badge bg-success-subtle text-success border border-success-subtle">
                     <i class="bi bi-journal-arrow-up me-1"></i>Depósito
                   </span>
@@ -105,7 +112,15 @@ declare(strict_types=1);
                   <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
                     <i class="bi bi-journal-arrow-down me-1"></i>Retiro
                   </span>
-                <?php elseif ($m['tipo'] === 'bono'): ?>
+                <?php elseif ($m['tipo'] === 'bloqueo_reserva'): ?>
+                  <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                    <i class="bi bi-bookmark-check me-1"></i>Reserva
+                  </span>
+                <?php elseif ($m['tipo'] === 'liberacion_reserva'): ?>
+                  <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Liberación
+                  </span>
+                <?php elseif ($m['tipo'] === 'bono' || $m['tipo'] === 'bono_bienvenida'): ?>
                   <span class="badge bg-info-subtle text-info border border-info-subtle">
                     <i class="bi bi-gift me-1"></i>Bono
                   </span>
