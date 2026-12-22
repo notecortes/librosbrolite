@@ -1214,6 +1214,129 @@ function ejemplar_dar_de_baja(PDO $pdo, int $ejemplarId, string $motivo, int $op
 }
 
 /**
+ * Recupera un ejemplar físico en préstamo ('retirado') y lo devuelve a 'disponible'
+ * conservando su mismo ID y pegatina/número de copia.
+ *
+ * Opcionalmente, si $abonarToken es true y existe un último lector que lo retiró,
+ * abona el bono_deposito configurado en el ledger y le envía una notificación.
+ */
+function ejemplar_recuperar(
+    PDO $pdo,
+    int $ejemplarId,
+    string $condicion = '',
+    string $ubicacion = '',
+    int $operadorId = 0,
+    bool $abonarToken = false
+): array {
+    $iniciaTx = false;
+    if (!$pdo->inTransaction()) {
+        $pdo->beginTransaction();
+        $iniciaTx = true;
+    }
+
+    try {
+        $stmt = $pdo->prepare('
+            SELECT e.id, e.libro_id, e.estado, e.condicion, e.ubicacion, l.titulo
+            FROM ejemplares e
+            JOIN libros l ON l.id = e.libro_id
+            WHERE e.id = ?
+            FOR UPDATE
+        ');
+        $stmt->execute([$ejemplarId]);
+        $ej = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$ej) {
+            throw new Exception('Ejemplar no encontrado.');
+        }
+
+        if ($ej['estado'] !== 'retirado') {
+            throw new Exception('Solo se pueden recuperar copias que estén en préstamo.');
+        }
+
+        $condicionesValidas = ['nuevo', 'como_nuevo', 'bueno', 'aceptable', 'deteriorado'];
+        $condicionLimpia = in_array($condicion, $condicionesValidas, true) ? $condicion : (string) $ej['condicion'];
+        $ubicacionLimpia = trim($ubicacion) !== '' ? trim($ubicacion) : ((string) ($ej['ubicacion'] ?: 'MOSTRADOR'));
+
+        $stmtUp = $pdo->prepare("UPDATE ejemplares SET estado = 'disponible', condicion = ?, ubicacion = ? WHERE id = ?");
+        $stmtUp->execute([$condicionLimpia, $ubicacionLimpia, $ejemplarId]);
+
+        $tokensAbonados = 0;
+        $ultimoLectorId = null;
+
+        if ($abonarToken) {
+            $stmtUlt = $pdo->prepare("
+                SELECT t.usuario_id
+                FROM transacciones t
+                WHERE t.ejemplar_id = ?
+                  AND t.estado = 'entregada'
+                  AND t.tipo IN ('entrega_directa', 'reserva')
+                ORDER BY COALESCE(t.fecha_entrega, t.created_at) DESC, t.id DESC
+                LIMIT 1
+            ");
+            $stmtUlt->execute([$ejemplarId]);
+            $ultCol = $stmtUlt->fetchColumn();
+
+            if ($ultCol !== false && (int) $ultCol > 0) {
+                $ultimoLectorId = (int) $ultCol;
+                $stmtBono = $pdo->query("SELECT valor FROM configuracion WHERE clave = 'bono_deposito' LIMIT 1");
+                $bono = (int) ($stmtBono->fetchColumn() ?: 1);
+                if ($bono > 0) {
+                    $concepto = "Devolución de copia #{$ejemplarId} («{$ej['titulo']}»)";
+                    ledger_registrar_movimiento($pdo, $ultimoLectorId, $bono, 'deposito', null, $concepto);
+                    $tokensAbonados = $bono;
+
+                    if (function_exists('notificacion_crear')) {
+                        notificacion_crear(
+                            $pdo,
+                            $ultimoLectorId,
+                            "Se ha registrado la devolución de «{$ej['titulo']}» (Copia #{$ejemplarId}). Se han abonado +{$bono} 🪙 a tu saldo.",
+                            '/mi-historial'
+                        );
+                    }
+                }
+            }
+        }
+
+        log_accion(
+            $operadorId > 0 ? $operadorId : null,
+            'ejemplar_recuperado',
+            'ejemplares',
+            $ejemplarId,
+            [
+                'ejemplar_id'        => $ejemplarId,
+                'libro_id'           => (int) $ej['libro_id'],
+                'estado_anterior'    => 'retirado',
+                'condicion_anterior' => (string) $ej['condicion'],
+                'condicion_nueva'    => $condicionLimpia,
+                'ubicacion_anterior' => (string) $ej['ubicacion'],
+                'ubicacion_nueva'    => $ubicacionLimpia,
+                'tokens_abonados'    => $tokensAbonados,
+                'usuario_abono_id'   => $ultimoLectorId,
+            ]
+        );
+
+        if ($iniciaTx) {
+            $pdo->commit();
+        }
+
+        return [
+            'ok'              => true,
+            'ejemplar_id'     => $ejemplarId,
+            'libro_id'        => (int) $ej['libro_id'],
+            'condicion'       => $condicionLimpia,
+            'ubicacion'       => $ubicacionLimpia,
+            'tokens_abonados' => $tokensAbonados,
+            'usuario_abono_id'=> $ultimoLectorId,
+        ];
+    } catch (Throwable $e) {
+        if ($iniciaTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/**
  * Obtiene el historial completo de trazabilidad vertical de una copia física (Fase 19 §2.3).
  */
 function ejemplar_obtener_trazabilidad(PDO $pdo, int $ejemplarId): ?array {
@@ -1335,6 +1458,17 @@ function ejemplar_obtener_trazabilidad(PDO $pdo, int $ejemplarId): ?array {
                 'badge_class' => 'bg-danger',
                 'icono' => 'bi-slash-circle',
                 'motivo' => $det['motivo'] ?? '',
+            ];
+        } elseif ($aud['accion'] === 'ejemplar_recuperado') {
+            $abonoTxt = !empty($det['tokens_abonados']) ? ' · +' . (int) $det['tokens_abonados'] . ' token(s) abonados' : ' · Sin abono de tokens';
+            $eventos[] = [
+                'tipo' => 'recuperacion',
+                'fecha' => $aud['fecha'],
+                'titulo' => 'Copia recuperada / devuelta a disponible',
+                'descripcion' => 'Condición: ' . ($det['condicion_nueva'] ?? '—') . ', ubicación: ' . ($det['ubicacion_nueva'] ?? '—') . $abonoTxt . ($aud['operador_nombre'] ? ' · Registrado por: ' . $aud['operador_nombre'] : ''),
+                'badge' => '↩️ Recuperada',
+                'badge_class' => 'bg-success',
+                'icono' => 'bi-arrow-return-left',
             ];
         } elseif ($aud['accion'] === 'ejemplar_editado') {
             $eventos[] = [

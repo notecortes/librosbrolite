@@ -2691,6 +2691,47 @@ switch ($uriPath) {
             break;
         }
 
+        // Ruta dinámica: /ejemplar/{id}/recuperar (devolver copia en préstamo a disponible sin duplicarla)
+        if (preg_match('#^/ejemplar/(\d+)/recuperar$#', $uriPath, $matches)) {
+            exigir_autenticado();
+            if (!puede('catalogo.editar') && !puede('deposito.registrar')) {
+                http_response_code(403);
+                render_vista('403', [], 'Acceso denegado');
+                exit;
+            }
+            if ($metodo !== 'POST') {
+                http_response_code(405);
+                echo 'Método no permitido';
+                exit;
+            }
+            exigir_csrf();
+
+            $ejemplarId = (int) $matches[1];
+            $pdo = db();
+
+            $condicion = trim((string) ($_POST['condicion'] ?? ''));
+            $ubicacion = trim((string) ($_POST['ubicacion'] ?? ''));
+            $abonarToken = !empty($_POST['abonar_token']);
+            $usuarioId = $usuario ? (int) $usuario['id'] : 0;
+
+            try {
+                $res = ejemplar_recuperar($pdo, $ejemplarId, $condicion, $ubicacion, $usuarioId, $abonarToken);
+                $msg = 'Copia #' . $ejemplarId . ' recuperada y marcada como disponible (se conserva su número y etiqueta).';
+                if (!empty($res['tokens_abonados'])) {
+                    $msg .= ' Se abonaron +' . (int) $res['tokens_abonados'] . ' token(s) al último lector.';
+                } elseif ($abonarToken) {
+                    $msg .= ' No se encontró un lector previo de entrega para abonar token.';
+                }
+                flash($msg, 'exito');
+            } catch (Throwable $e) {
+                flash('No se pudo recuperar la copia: ' . $e->getMessage(), 'error');
+            }
+
+            $retorno = !empty($_POST['retorno']) ? (string) $_POST['retorno'] : ('/ejemplar/' . $ejemplarId);
+            redireccionar($retorno);
+            break;
+        }
+
         // Ruta dinámica: /ejemplar/{id}/baja (§2.2)
         if (preg_match('#^/ejemplar/(\d+)/baja$#', $uriPath, $matches)) {
             exigir_permiso('catalogo.editar');

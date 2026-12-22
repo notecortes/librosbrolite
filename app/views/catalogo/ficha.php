@@ -464,6 +464,12 @@ $condicionesFormat = [
                               </form>
                             <?php endif; ?>
 
+                            <?php if ($ej['estado'] === 'retirado' && (puede('catalogo.editar') || puede('deposito.registrar'))): ?>
+                              <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2 py-0 fw-semibold" style="font-size: 0.78rem;" data-bs-toggle="modal" data-bs-target="#modalRecuperarEjemplar-<?= (int) $ej['id'] ?>" title="Recuperar copia y volver a disponible">
+                                <i class="bi bi-arrow-return-left me-1"></i>Recuperar
+                              </button>
+                            <?php endif; ?>
+
                             <?php if ($ej['estado'] !== 'baja' && puede('catalogo.editar')): ?>
                               <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0" style="font-size: 0.78rem;" data-bs-toggle="modal" data-bs-target="#modalBajaEjemplar-<?= (int) $ej['id'] ?>" title="Dar de baja este ejemplar">
                                 <i class="bi bi-trash3 me-1"></i>Baja
@@ -624,6 +630,57 @@ $condicionesFormat = [
                                 </div>
                               </div>
                             <?php endif; ?>
+                          <?php endif; ?>
+
+                          <?php if ($ej['estado'] === 'retirado' && (puede('catalogo.editar') || puede('deposito.registrar'))): ?>
+                            <!-- Modal Recuperar / Devolver Copia -->
+                            <div class="modal fade text-start" id="modalRecuperarEjemplar-<?= (int) $ej['id'] ?>" tabindex="-1" aria-hidden="true">
+                              <div class="modal-dialog modal-dialog-centered">
+                                <div class="modal-content rounded-4 border-0 shadow">
+                                  <form method="POST" action="/ejemplar/<?= (int) $ej['id'] ?>/recuperar">
+                                    <?= csrf_campo() ?>
+                                    <input type="hidden" name="retorno" value="/libro/<?= (int) $libro['id'] ?>">
+                                    <div class="modal-header border-0 pb-0">
+                                      <h5 class="modal-title fw-bold text-success">
+                                        <i class="bi bi-arrow-return-left me-2"></i>Recuperar Copia #<?= (int) $ej['id'] ?>
+                                      </h5>
+                                      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                                    </div>
+                                    <div class="modal-body py-3">
+                                      <p class="text-muted small mb-3">
+                                        La copia <strong>#<?= (int) $ej['id'] ?></strong> volverá al estado <strong>Disponible</strong> conservando su mismo número y pegatina.
+                                      </p>
+                                      <div class="mb-3">
+                                        <label class="form-label small fw-bold">Condición al devolver:</label>
+                                        <select name="condicion" class="form-select">
+                                          <?php foreach ($condicionesFormat as $valCond => $labCond): ?>
+                                            <option value="<?= e($valCond) ?>" <?= ($ej['condicion'] ?? '') === $valCond ? 'selected' : '' ?>>
+                                              <?= e($labCond) ?>
+                                            </option>
+                                          <?php endforeach; ?>
+                                        </select>
+                                      </div>
+                                      <div class="mb-3">
+                                        <label class="form-label small fw-bold">Ubicación física:</label>
+                                        <input type="text" name="ubicacion" class="form-control font-monospace" value="<?= e($ej['ubicacion'] ?? 'MOSTRADOR') ?>" required>
+                                      </div>
+                                      <div class="form-check p-2 px-4 rounded-3 bg-light border">
+                                        <input class="form-check-input" type="checkbox" name="abonar_token" value="1" id="abonarTokenEj-<?= (int) $ej['id'] ?>">
+                                        <label class="form-check-label small" for="abonarTokenEj-<?= (int) $ej['id'] ?>">
+                                          Abonar <strong>+<?= (int) ($config['bono_deposito'] ?? 1) ?> token</strong> al último lector que retiró esta copia
+                                        </label>
+                                      </div>
+                                    </div>
+                                    <div class="modal-footer border-0 pt-0">
+                                      <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancelar</button>
+                                      <button type="submit" class="btn btn-success rounded-pill fw-bold px-4">
+                                        <i class="bi bi-check2-circle me-1"></i>Confirmar recuperación
+                                      </button>
+                                    </div>
+                                  </form>
+                                </div>
+                              </div>
+                            </div>
                           <?php endif; ?>
 
                         <?php else: ?>

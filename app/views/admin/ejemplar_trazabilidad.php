@@ -107,6 +107,12 @@ $badgeEstadoClass = [
 
           <!-- Acciones en línea de la copia -->
           <div class="d-flex flex-column gap-2">
+            <?php if ($ejemplar['estado'] === 'retirado' && (puede('catalogo.editar') || puede('deposito.registrar'))): ?>
+              <button type="button" class="btn btn-success btn-sm rounded-pill w-100 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalRecuperarCopia">
+                <i class="bi bi-arrow-return-left me-1"></i>Recuperar / Devolver copia
+              </button>
+            <?php endif; ?>
+
             <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill w-100" data-bs-toggle="modal" data-bs-target="#modalEditarCopia">
               <i class="bi bi-pencil me-1"></i>Editar condición / ubicación
             </button>
@@ -171,6 +177,57 @@ $badgeEstadoClass = [
     </div>
   </div>
 </div>
+
+<!-- Modal para Recuperar / Devolver Copia -->
+<?php if ($ejemplar['estado'] === 'retirado' && (puede('catalogo.editar') || puede('deposito.registrar'))): ?>
+<div class="modal fade" id="modalRecuperarCopia" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4 border-0 shadow">
+      <form method="POST" action="/ejemplar/<?= (int) $ejemplar['id'] ?>/recuperar">
+        <?= csrf_campo() ?>
+        <input type="hidden" name="retorno" value="/ejemplar/<?= (int) $ejemplar['id'] ?>">
+        <div class="modal-header border-0 pb-0">
+          <h5 class="modal-title fw-bold text-success">
+            <i class="bi bi-arrow-return-left me-2"></i>Recuperar Copia #<?= (int) $ejemplar['id'] ?>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body py-3">
+          <p class="text-muted small mb-3">
+            La copia <strong>#<?= (int) $ejemplar['id'] ?></strong> volverá al estado <strong>Disponible</strong> conservando su mismo número y etiqueta física.
+          </p>
+          <div class="mb-3">
+            <label class="form-label small fw-bold">Condición al devolver:</label>
+            <select name="condicion" class="form-select">
+              <option value="nuevo" <?= $ejemplar['condicion'] === 'nuevo' ? 'selected' : '' ?>>Nuevo (impecable)</option>
+              <option value="como_nuevo" <?= $ejemplar['condicion'] === 'como_nuevo' ? 'selected' : '' ?>>Como nuevo</option>
+              <option value="bueno" <?= $ejemplar['condicion'] === 'bueno' ? 'selected' : '' ?>>Buen estado</option>
+              <option value="aceptable" <?= $ejemplar['condicion'] === 'aceptable' ? 'selected' : '' ?>>Aceptable (con uso)</option>
+              <option value="deteriorado" <?= $ejemplar['condicion'] === 'deteriorado' ? 'selected' : '' ?>>Deteriorado</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-bold">Ubicación en biblioteca:</label>
+            <input type="text" name="ubicacion" class="form-control font-monospace" value="<?= e((string) ($ejemplar['ubicacion'] ?: 'MOSTRADOR')) ?>" required>
+          </div>
+          <div class="form-check p-2 px-4 rounded-3 bg-light border">
+            <input class="form-check-input" type="checkbox" name="abonar_token" value="1" id="abonarTokenCopia">
+            <label class="form-check-label small" for="abonarTokenCopia">
+              Abonar <strong>+<?= (int) ($config['bono_deposito'] ?? 1) ?> token</strong> al último lector que retiró esta copia
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-success rounded-pill fw-bold px-4">
+            <i class="bi bi-check2-circle me-1"></i>Confirmar recuperación
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<?php endif; ?>
 
 <!-- Modal para Editar Copia -->
 <div class="modal fade" id="modalEditarCopia" tabindex="-1" aria-hidden="true">
