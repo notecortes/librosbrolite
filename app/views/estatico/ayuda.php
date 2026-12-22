@@ -362,7 +362,7 @@ $vAyuda = (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/img/ayuda/g
               <div class="card-body px-4">
                 <h3 class="h5 fw-bold mb-2">Trazabilidad y Línea de Vida de la Copia</h3>
                 <p class="text-muted small mb-3">
-                  Conoce la historia completa de cada copia física: quién la donó, qué lectores la han retirado, incidencias registradas y cambios de ubicación o condición (bueno, regular, desgastado).
+                  Conoce la historia completa de cada copia física: quién la donó, qué lectores la han retirado, recuperaciones/devoluciones, incidencias registradas y cambios de ubicación o condición (nuevo, como nuevo, bueno, aceptable, deteriorado).
                 </p>
                 <div class="marco-captura mb-3" onclick="abrirModalCaptura('/assets/img/ayuda/personal_trazabilidad.png?v=<?= $vAyuda ?>', 'Línea de Vida y Trazabilidad del Ejemplar')">
                   <img src="/assets/img/ayuda/personal_trazabilidad.png?v=<?= $vAyuda ?>" alt="Trazabilidad del Ejemplar" class="img-fluid rounded-3 shadow-xs">
@@ -371,6 +371,31 @@ $vAyuda = (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/img/ayuda/g
                 <div class="d-flex justify-content-between align-items-center pt-2">
                   <span class="small text-muted"><i class="bi bi-shield-check text-success me-1"></i>Historial inalterable</span>
                   <a href="/catalogo" class="btn btn-outline-warning text-dark btn-sm rounded-pill px-3 fw-semibold">Explorar Ejemplares <i class="bi bi-arrow-right ms-1"></i></a>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tarjeta 4b: Recuperar / Devolver Copia en Préstamo -->
+          <div class="col-lg-6 item-ayuda" data-keywords="recuperar devolver prestamo copia ejemplar disponible pegatina etiqueta numero token ultimo lector estadisticas libros intercambiados">
+            <div class="card border-0 shadow-sm rounded-4 h-100 bg-surface overflow-hidden">
+              <div class="card-header bg-transparent border-0 pt-3 pb-0 px-4 d-flex justify-content-between align-items-center">
+                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">Devoluciones</span>
+                <span class="text-muted small"><i class="bi bi-arrow-return-left me-1"></i>/libro/{id} · /ejemplar/{id}</span>
+              </div>
+              <div class="card-body px-4">
+                <h3 class="h5 fw-bold mb-2">Recuperar Copia en Préstamo (sin nuevas pegatinas)</h3>
+                <p class="text-muted small mb-3">
+                  Cuando un lector devuelve un ejemplar, pulsa el botón verde <strong>«Recuperar»</strong> en la tabla <em>Ejemplares Físicos Registrados</em> de la ficha del libro (o dentro de <code>/ejemplar/{id}</code>). La copia vuelve a estado <strong>Disponible</strong> conservando su <strong>mismo número <code>#ID</code> y etiqueta física</strong>, sin duplicar registros.
+                </p>
+                <ul class="small text-muted ps-3 mb-3">
+                  <li>Permite revisar o actualizar la <strong>condición física</strong> y la <strong>ubicación</strong> al momento.</li>
+                  <li>Incluye la opción (desmarcada por defecto) de <strong>abonar el bono de depósito</strong> al último lector que la retiró.</li>
+                  <li>Queda registrada en la trazabilidad como <strong>↩️ Recuperada</strong> y <strong>no resta en las estadísticas</strong>: el contador de libros intercambiados mantiene y suma cada entrega realizada.</li>
+                </ul>
+                <div class="d-flex justify-content-between align-items-center pt-2">
+                  <span class="small text-muted"><i class="bi bi-graph-up-arrow text-success me-1"></i>Estadísticas intactas</span>
+                  <a href="/catalogo" class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold">Ir al Catálogo <i class="bi bi-arrow-right ms-1"></i></a>
                 </div>
               </div>
             </div>
@@ -623,6 +648,26 @@ $vAyuda = (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/img/ayuda/g
                 <div class="d-flex justify-content-between align-items-center pt-2">
                   <span class="small text-muted"><i class="bi bi-check2 text-success me-1"></i>Sin registro para mirar</span>
                   <a href="/catalogo" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold">Ver Catálogo <i class="bi bi-arrow-right ms-1"></i></a>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tarjeta 3: Registro con Email o Google (Gmail) -->
+          <div class="col-lg-6 item-ayuda" data-keywords="registro crear cuenta gmail google oauth acceso login alta usuario">
+            <div class="card border-0 shadow-sm rounded-4 h-100 bg-surface overflow-hidden">
+              <div class="card-header bg-transparent border-0 pt-3 pb-0 px-4 d-flex justify-content-between align-items-center">
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill">Alta de Cuenta</span>
+                <span class="text-muted small"><i class="bi bi-person-plus me-1"></i>/registro</span>
+              </div>
+              <div class="card-body px-4">
+                <h3 class="h5 fw-bold mb-2">Registro con Correo o Cuenta de Google (Gmail)</h3>
+                <p class="text-muted small mb-3">
+                  Puedes crear tu cuenta de lector desde <code>/registro</code> usando tu correo y contraseña o pulsando en <strong>«Registrarse con Google»</strong> (si la integración OAuth está activa en el centro). Si ya tenías una cuenta local con ese mismo correo de Gmail, ambas quedan vinculadas automáticamente.
+                </p>
+                <div class="d-flex justify-content-between align-items-center pt-2">
+                  <span class="small text-muted"><i class="bi bi-shield-lock text-primary me-1"></i>Acceso rápido y seguro</span>
+                  <a href="/registro" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">Crear Cuenta <i class="bi bi-arrow-right ms-1"></i></a>
                 </div>
               </div>
             </div>

@@ -67,7 +67,7 @@ function metricas_obtener_datos(PDO $pdo): array {
     $entregasPorMes = [];
     foreach ($transPorMes as $mes => $datos) {
         $depositosPorMes[$mes] = $datos['deposito'] ?? 0;
-        $entregasPorMes[$mes] = $datos['reserva'] ?? 0;
+        $entregasPorMes[$mes] = ($datos['reserva'] ?? 0) + ($datos['entrega_directa'] ?? 0);
     }
 
     // 4. Top libros con más ejemplares en el catálogo
